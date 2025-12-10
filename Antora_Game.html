@@ -1,0 +1,662 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Antora: Thermal Grid Operator v6 (Balanced)</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --panel-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-orange: #ff5722;
+            --accent-green: #00e676;
+            --accent-blue: #2979ff;
+            --accent-yellow: #ffea00;
+            --accent-red: #ff1744;
+            --battery-white: #f5f5f5;
+            --battery-glow: #ffeb3b;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 1100px;
+            display: grid;
+            grid-template-columns: 1.4fr 1fr;
+            gap: 25px;
+            position: relative;
+        }
+
+        /* HEADER & TIMER */
+        header { 
+            grid-column: 1 / -1; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            margin-bottom: 20px; 
+            border-bottom: 1px solid #333;
+            padding-bottom: 15px;
+        }
+        
+        .header-left h1 { margin: 0; font-weight: 300; letter-spacing: 2px; text-transform: uppercase; font-size: 1.5rem; }
+        .header-left .subtitle { color: #888; font-size: 0.9em; margin-top: 5px; }
+
+        .header-right { display: flex; align-items: center; gap: 20px; }
+        .timer-box { font-size: 1.5rem; font-weight: bold; color: var(--accent-orange); border: 2px solid #333; padding: 5px 15px; border-radius: 4px; }
+        .help-btn {
+            width: 40px; height: 40px; border-radius: 50%; background: #333; color: white;
+            font-size: 1.2rem; font-weight: bold; border: none; cursor: pointer; transition: 0.2s;
+        }
+        .help-btn:hover { background: var(--accent-orange); }
+
+        /* PANELS */
+        .panel {
+            background-color: var(--panel-bg);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            border: 1px solid #333;
+            position: relative;
+        }
+
+        h2 { margin-top: 0; font-size: 1.1em; border-bottom: 1px solid #444; padding-bottom: 10px; color: #ccc; text-transform: uppercase; letter-spacing: 1px;}
+
+        /* DIAGRAM */
+        .diagram-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 15px;
+            text-align: center;
+            position: relative;
+            margin-bottom: 20px;
+        }
+
+        .block {
+            padding: 15px 10px;
+            border-radius: 8px;
+            font-weight: bold;
+            position: relative;
+            z-index: 2;
+            transition: all 0.3s ease;
+        }
+
+        .source-block { background: #2a2a2a; border: 2px solid #444; display: flex; flex-direction: column; justify-content: space-between;}
+        .price-tag { display: block; font-size: 1.4em; margin-top: 5px; }
+        .fee-tag { font-size: 0.75em; color: #888; margin-top: 4px; border-top: 1px solid #444; padding-top: 4px;}
+
+        .battery-block {
+            grid-column: 2 / 3;
+            background: var(--battery-white);
+            color: #222;
+            border: 4px solid #ccc;
+            height: 120px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: background 0.3s, box-shadow 0.3s;
+        }
+        
+        .battery-block.charging {
+            background: var(--battery-glow);
+            border-color: #fdd835;
+            box-shadow: 0 0 40px var(--battery-glow);
+        }
+
+        /* Penalty Flash Animation */
+        @keyframes flashRed {
+            0% { background-color: var(--battery-white); }
+            50% { background-color: var(--accent-red); }
+            100% { background-color: var(--battery-white); }
+        }
+        .battery-block.penalty {
+            animation: flashRed 0.5s infinite;
+            border-color: var(--accent-red);
+            color: white;
+        }
+
+        .battery-meter { font-size: 1.2em; margin-top: 10px; }
+
+        /* FACILITY */
+        .facility-block {
+            grid-column: 1 / -1;
+            background: #252525;
+            border: 2px solid #444;
+            margin-top: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+        }
+        .facility-status { font-size: 0.9em; color: #aaa; }
+        .status-ok { color: var(--accent-green); font-weight: bold; }
+        .status-fail { color: var(--accent-red); font-weight: bold; text-transform: uppercase; animation: blink 0.5s infinite; }
+        
+        @keyframes blink { 50% { opacity: 0; } }
+
+        /* CONNECTORS */
+        .connector-container {
+            grid-column: 1 / -1;
+            height: 60px;
+            position: relative;
+            z-index: 1;
+        }
+        .connector-svg { width: 100%; height: 100%; position: absolute; top: 0; left: 0;}
+        .connector-line {
+            stroke: #555; stroke-width: 4; fill: none; opacity: 0;
+            transition: opacity 0.5s, stroke 0.3s;
+        }
+        .connector-line.active { opacity: 1; }
+        .connector-line.charging-flow { stroke: var(--battery-glow); stroke-width: 6; }
+        
+        .discharge-line { stroke: var(--accent-orange); stroke-dasharray: 10; animation: dash 1s linear infinite; opacity: 0.6; }
+        @keyframes dash { to { stroke-dashoffset: -20; } }
+
+        /* CONTROLS */
+        .connect-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-bottom: 20px;}
+        .btn-connect { padding: 10px; font-size: 0.9em; background: #444; color: #ccc; border: none; border-radius: 4px; cursor: pointer; }
+        .btn-connect:hover:not(:disabled) { background: #666; color: white; }
+        .btn-connect:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        .main-controls { display: flex; gap: 15px; }
+        .control-btn {
+            width: 100%; padding: 25px; border: none; border-radius: 8px;
+            font-size: 1.3em; font-weight: bold; cursor: pointer; transition: transform 0.1s;
+        }
+        .control-btn:active { transform: scale(0.98); }
+        .control-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        #btn-toggle-charge { background-color: #607d8b; color: white; }
+        #btn-toggle-charge.is-active { background-color: var(--accent-yellow); color: black; box-shadow: 0 0 15px var(--accent-yellow); }
+        
+        /* KPIS */
+        .kpi-row { margin-bottom: 20px; }
+        .kpi-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.9em; color: #aaa;}
+        .kpi-value { font-size: 2em; font-weight: bold; }
+        #game-log { height: 150px; overflow-y: auto; font-family: monospace; font-size: 0.85em; color: #888; border-top: 1px solid #333; padding-top: 10px; margin-top: 20px; }
+        .log-entry { margin-bottom: 5px; }
+        .log-bad { color: var(--accent-red); }
+        .log-good { color: var(--accent-green); }
+
+        /* MODAL */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); z-index: 100;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: #222; border: 1px solid #444; padding: 40px; border-radius: 12px;
+            max-width: 600px; width: 90%; color: #eee; position: relative;
+        }
+        .modal-content h2 { border: none; color: var(--accent-orange); font-size: 2em; margin-bottom: 20px; margin-top: 0;}
+        .modal-content ul { line-height: 1.6; margin-bottom: 30px; padding-left: 20px; }
+        .modal-content li { margin-bottom: 10px; }
+        .action-btn {
+            background: var(--accent-orange); color: white; border: none; padding: 15px 30px;
+            font-size: 1.2em; font-weight: bold; border-radius: 6px; cursor: pointer; float: right;
+        }
+        .action-btn:hover { filter: brightness(1.2); }
+
+        /* STATS TABLE IN MODAL */
+        .stats-table { width: 100%; margin-bottom: 20px; border-collapse: collapse; }
+        .stats-table td { padding: 10px 0; border-bottom: 1px solid #333; }
+        .stats-val { text-align: right; font-weight: bold; font-family: monospace; font-size: 1.2em; }
+        .final-score { font-size: 1.5em; color: var(--accent-green); }
+        .final-loss { font-size: 1.5em; color: var(--accent-red); }
+
+        .hidden { display: none !important; }
+
+    </style>
+</head>
+<body>
+
+<div id="instructions-modal" class="modal-overlay">
+    <div class="modal-content">
+        <h2>Mission Brief</h2>
+        <p><strong>Goal:</strong> Maximise profit over 60 seconds.</p>
+        <p><strong>The Challenge:</strong> You are the operator. The facility burns heat constantly. If the battery dies, you pay huge fines.</p>
+        <ul>
+            <li><strong>Break-Even Price:</strong> $270. (Buy below this!)</li>
+            <li><strong>Connection Fees:</strong> Solar and Wind cost money to unlock. Is the savings worth the fee?</li>
+            <li><strong>Grid:</strong> Free to connect. Safe, but low profit margins.</li>
+            <li><strong>Solar:</strong> Expensive to connect ($400). Very cheap power, but only works during the day.</li>
+            <li><strong>Wind:</strong> Medium fee ($150). Wild price swings.</li>
+        </ul>
+        <button class="action-btn" onclick="closeModal('instructions-modal')">Start Mission</button>
+    </div>
+</div>
+
+<div id="game-over-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+        <h2>Mission Report</h2>
+        <p>Simulation ended.</p>
+        
+        <table class="stats-table">
+            <tr>
+                <td>Starting Capital</td>
+                <td class="stats-val">$1,000</td>
+            </tr>
+            <tr>
+                <td>Connection Fee</td>
+                <td class="stats-val" style="color: var(--accent-red);">- $<span id="rpt-fee">0</span></td>
+            </tr>
+            <tr>
+                <td>Heat Revenue</td>
+                <td class="stats-val" style="color: var(--accent-green);">+ $<span id="rpt-revenue">0</span></td>
+            </tr>
+            <tr>
+                <td>Energy Costs</td>
+                <td class="stats-val" style="color: var(--accent-red);">- $<span id="rpt-cost">0</span></td>
+            </tr>
+            <tr>
+                <td>Penalties</td>
+                <td class="stats-val" style="color: var(--accent-red);">- $<span id="rpt-fines">0</span></td>
+            </tr>
+            <tr>
+                <td><strong>FINAL BALANCE</strong></td>
+                <td class="stats-val"><span id="rpt-final">0</span></td>
+            </tr>
+        </table>
+
+        <button class="action-btn" onclick="resetGame()">Play Again</button>
+    </div>
+</div>
+
+<div class="game-container">
+    <header>
+        <div class="header-left">
+            <h1>Antora Heat Operator</h1>
+            <div class="subtitle">Time Limit: 1 Minute | Break-Even: $270</div>
+        </div>
+        <div class="header-right">
+            <div id="timer-display" class="timer-box">01:00</div>
+            <button class="help-btn" onclick="openModal('instructions-modal')">?</button>
+        </div>
+    </header>
+
+    <div class="panel">
+        <h2>System Diagram</h2>
+        
+        <div class="diagram-grid">
+            <div class="block source-block" style="border-color: var(--accent-red);">
+                <div>GRID</div>
+                <div id="p-grid" class="price-tag" style="color:var(--accent-red)">260</div>
+                <div class="fee-tag">Fee: $0</div>
+            </div>
+            <div class="block source-block" style="border-color: var(--accent-yellow);">
+                <div>SOLAR</div>
+                <div id="p-solar" class="price-tag" style="color:var(--accent-yellow)">0</div>
+                <div class="fee-tag">Fee: $400</div>
+            </div>
+            <div class="block source-block" style="border-color: var(--accent-blue);">
+                <div>WIND</div>
+                <div id="p-wind" class="price-tag" style="color:var(--accent-blue)">260</div>
+                <div class="fee-tag">Fee: $150</div>
+            </div>
+        </div>
+
+        <div class="connect-btns">
+            <button class="btn-connect" id="con-btn-grid" onclick="connectSource('grid')">Connect Grid</button>
+            <button class="btn-connect" id="con-btn-solar" onclick="connectSource('solar')">Connect Solar</button>
+            <button class="btn-connect" id="con-btn-wind" onclick="connectSource('wind')">Connect Wind</button>
+        </div>
+
+        <div class="connector-container">
+            <svg class="connector-svg" viewBox="0 0 300 60" preserveAspectRatio="none">
+                <line id="line-grid" x1="16.6%" y1="0" x2="50%" y2="60" class="connector-line"/>
+                <line id="line-solar" x1="50%" y1="0" x2="50%" y2="60" class="connector-line"/>
+                <line id="line-wind" x1="83.3%" y1="0" x2="50%" y2="60" class="connector-line"/>
+            </svg>
+        </div>
+
+        <div class="diagram-grid">
+            <div id="antora-block" class="block battery-block">
+                ANTORA BATTERY
+                <div class="battery-meter"><span id="batt-current">25</span> / 100 MWh</div>
+                <div id="penalty-msg" style="color: red; font-size: 0.8em; font-weight: bold; display: none;">CRITICAL LOW</div>
+            </div>
+        </div>
+
+         <div class="connector-container" style="height: 30px;">
+            <svg class="connector-svg" viewBox="0 0 300 30" preserveAspectRatio="none">
+                <line x1="50%" y1="0" x2="50%" y2="30" class="connector-line active discharge-line"/>
+            </svg>
+        </div>
+
+        <div class="block facility-block">
+            <span>Industrial Heat Intake</span>
+            <span class="facility-status">
+                Status: <span id="fac-status" class="status-ok">OPERATIONAL</span>
+                <br><small>Paying Constant: $90/tick</small>
+            </span>
+        </div>
+
+        <div style="margin-top: 25px;">
+            <button id="btn-toggle-charge" class="control-btn" onclick="toggleCharging()" disabled>
+                SELECT SOURCE TO START
+            </button>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h2>Financials</h2>
+        
+        <div class="kpi-row">
+            <div class="kpi-label">Bank Balance</div>
+            <div class="kpi-value" style="color: var(--accent-green);">$<span id="score-money">1,000</span></div>
+        </div>
+
+        <h2>Event Log</h2>
+        <div id="game-log">
+            <div class="log-entry">Waiting for connection...</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    /* --- GAME CONFIG --- */
+    const CONFIG = {
+        tickRate: 1000, 
+        marketUpdateRate: 4, 
+        gameDuration: 60, 
+        
+        batteryMax: 100,
+        startBattery: 25, // HARDER: Starts low, panic immediately
+        
+        dischargeRate: 5, 
+        dischargeRevenue: 90, 
+        
+        chargeRate: 15, 
+        penaltyCost: 800, // HARDER: Huge penalty
+
+        fees: {
+            grid: 0,
+            solar: 400,
+            wind: 150
+        }
+    };
+
+    /* --- STATE --- */
+    let state = {
+        active: false,
+        timeLeft: CONFIG.gameDuration,
+        money: 1000,
+        battery: CONFIG.startBattery,
+        
+        // Stats Tracking
+        totalRevenue: 0,
+        totalCost: 0,
+        totalFines: 0,
+        totalFee: 0,
+
+        connectedSource: null,
+        isCharging: false,
+        
+        prices: { grid: 260, solar: 0, wind: 270 },
+        tickCount: 0
+    };
+
+    let timerInterval = null;
+
+    /* --- MODALS --- */
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    function log(msg, type='') {
+        const logEl = document.getElementById('game-log');
+        const div = document.createElement('div');
+        div.className = 'log-entry ' + type;
+        div.innerText = `[${state.timeLeft}s] ${msg}`;
+        logEl.prepend(div);
+    }
+
+    /* --- GAME LOGIC --- */
+
+    function connectSource(sourceId) {
+        if(state.active) return; 
+
+        const fee = CONFIG.fees[sourceId];
+        if(state.money < fee) {
+            log("Insufficient funds for connection fee!", "log-bad");
+            return;
+        }
+
+        // Deduct Fee
+        state.money -= fee;
+        state.totalFee = fee;
+        state.connectedSource = sourceId;
+        state.active = true;
+        
+        document.getElementById(`line-${sourceId}`).classList.add('active');
+        document.getElementById('con-btn-grid').disabled = true;
+        document.getElementById('con-btn-solar').disabled = true;
+        document.getElementById('con-btn-wind').disabled = true;
+        
+        const btn = document.getElementById('btn-toggle-charge');
+        btn.disabled = false;
+        btn.innerHTML = "TOGGLE CHARGING<br><small>OFF</small>";
+
+        log(`Connected to ${sourceId.toUpperCase()}. Fee: $${fee}.`, "log-neutral");
+        
+        updateMarketPrices(); 
+        timerInterval = setInterval(gameLoop, CONFIG.tickRate);
+        updateUI();
+    }
+
+    function toggleCharging() {
+        if (!state.active) return;
+        state.isCharging = !state.isCharging;
+        updateChargeBtn();
+    }
+
+    function updateChargeBtn() {
+        const btn = document.getElementById('btn-toggle-charge');
+        const block = document.getElementById('antora-block');
+        const line = document.getElementById(`line-${state.connectedSource}`);
+
+        if (state.isCharging) {
+            btn.classList.add('is-active');
+            btn.innerHTML = "CHARGING ACTIVE<br><small>Paying Market Rate</small>";
+            block.classList.add('charging');
+            line.classList.add('charging-flow');
+        } else {
+            btn.classList.remove('is-active');
+            btn.innerHTML = "TOGGLE CHARGING<br><small>OFF</small>";
+            block.classList.remove('charging');
+            line.classList.remove('charging-flow');
+        }
+    }
+
+    function gameLoop() {
+        if (state.timeLeft <= 0) {
+            endGame();
+            return;
+        }
+
+        state.timeLeft--;
+        state.tickCount++;
+
+        if (state.tickCount % CONFIG.marketUpdateRate === 0) {
+            updateMarketPrices();
+        }
+
+        // 1. DISCHARGE
+        if (state.battery >= CONFIG.dischargeRate) {
+            state.battery -= CONFIG.dischargeRate;
+            state.money += CONFIG.dischargeRevenue;
+            state.totalRevenue += CONFIG.dischargeRevenue;
+            
+            document.getElementById('antora-block').classList.remove('penalty');
+            document.getElementById('penalty-msg').style.display = 'none';
+            document.getElementById('fac-status').innerHTML = "OPERATIONAL";
+            document.getElementById('fac-status').className = "status-ok";
+        } else {
+            // PENALTY
+            state.battery = 0;
+            state.money -= CONFIG.penaltyCost;
+            state.totalFines += CONFIG.penaltyCost;
+            
+            log("BATTERY EMPTY! PENALTY APPLIED.", "log-bad");
+            document.getElementById('antora-block').classList.add('penalty');
+            document.getElementById('penalty-msg').style.display = 'block';
+            document.getElementById('fac-status').innerHTML = "FAILURE - USING BACKUP";
+            document.getElementById('fac-status').className = "status-fail";
+        }
+
+        // 2. CHARGE
+        if (state.isCharging) {
+            const currentPrice = state.prices[state.connectedSource];
+            
+            if (currentPrice === 999) {
+                log(`${state.connectedSource} Unavailable! Charging stopped.`, "log-bad");
+                state.isCharging = false;
+                updateChargeBtn();
+            } else if (state.battery >= CONFIG.batteryMax) {
+                log("Battery Full.", "log-good");
+                state.isCharging = false; 
+                updateChargeBtn();
+            } else {
+                const cost = currentPrice; 
+                state.money -= cost;
+                state.totalCost += cost;
+                state.battery = Math.min(CONFIG.batteryMax, state.battery + CONFIG.chargeRate);
+            }
+        }
+
+        updateUI();
+    }
+
+    function updateMarketPrices() {
+        // BREAK EVEN IS $270.
+        
+        // SOLAR: Cheap but expensive entry fee.
+        // Day Price: 160-220. (Profit ~50-100/tick).
+        // Avg Effective: ~190.
+        const timeOfDay = Math.sin(state.tickCount / 8); 
+        if (timeOfDay > 0.5) { 
+            state.prices.solar = 999; 
+        } else {
+            state.prices.solar = Math.floor(Math.random() * 60) + 160; 
+        }
+
+        // WIND: Volatile. Avg ~270 (Break even).
+        // Range: 50 - 500.
+        state.prices.wind = Math.floor(Math.random() * 450) + 50;
+
+        // GRID: Consistent but tight margins.
+        // Range: 240 - 280. Avg ~260. (Profit ~10/tick).
+        state.prices.grid = 240 + Math.floor(Math.random() * 40);
+    }
+
+    function updateUI() {
+        const mins = Math.floor(state.timeLeft / 60);
+        const secs = state.timeLeft % 60;
+        document.getElementById('timer-display').innerText = `0${mins}:${secs < 10 ? '0' : ''}${secs}`;
+
+        document.getElementById('p-grid').innerText = state.prices.grid;
+        document.getElementById('p-solar').innerText = state.prices.solar === 999 ? "N/A" : state.prices.solar;
+        document.getElementById('p-wind').innerText = state.prices.wind;
+
+        const breakEven = 270;
+        document.getElementById('p-grid').style.color = state.prices.grid < breakEven ? '#00e676' : '#ff1744';
+        document.getElementById('p-wind').style.color = state.prices.wind < breakEven ? '#00e676' : '#ff1744';
+        document.getElementById('p-solar').style.color = state.prices.solar < breakEven ? '#00e676' : '#ff1744';
+        if(state.prices.solar === 999) document.getElementById('p-solar').style.color = '#555';
+
+        document.getElementById('batt-current').innerText = state.battery.toFixed(0);
+        document.getElementById('score-money').innerText = Math.floor(state.money).toLocaleString();
+    }
+
+    function endGame() {
+        clearInterval(timerInterval);
+        state.active = false;
+        document.getElementById('btn-toggle-charge').disabled = true;
+
+        // Populate Report
+        document.getElementById('rpt-fee').innerText = state.totalFee.toLocaleString();
+        document.getElementById('rpt-revenue').innerText = state.totalRevenue.toLocaleString();
+        document.getElementById('rpt-cost').innerText = state.totalCost.toLocaleString();
+        document.getElementById('rpt-fines').innerText = state.totalFines.toLocaleString();
+        
+        const finalEl = document.getElementById('rpt-final');
+        const finalVal = Math.floor(state.money);
+        finalEl.innerText = "$ " + finalVal.toLocaleString();
+        
+        if(finalVal > 1000) {
+            finalEl.className = "stats-val final-score";
+        } else {
+            finalEl.className = "stats-val final-loss";
+        }
+
+        openModal('game-over-modal');
+    }
+
+    function resetGame() {
+        closeModal('game-over-modal');
+        clearInterval(timerInterval);
+
+        // Reset State
+        state = {
+            active: false,
+            timeLeft: CONFIG.gameDuration,
+            money: 1000,
+            battery: CONFIG.startBattery,
+            totalRevenue: 0,
+            totalCost: 0,
+            totalFines: 0,
+            totalFee: 0,
+            connectedSource: null,
+            isCharging: false,
+            prices: { grid: 260, solar: 0, wind: 270 },
+            tickCount: 0
+        };
+
+        // Reset UI Components
+        document.getElementById('game-log').innerHTML = '<div class="log-entry">Waiting for connection...</div>';
+        
+        // Buttons
+        document.getElementById('con-btn-grid').disabled = false;
+        document.getElementById('con-btn-solar').disabled = false;
+        document.getElementById('con-btn-wind').disabled = false;
+        
+        // Lines
+        document.getElementById('line-grid').classList.remove('active', 'charging-flow');
+        document.getElementById('line-solar').classList.remove('active', 'charging-flow');
+        document.getElementById('line-wind').classList.remove('active', 'charging-flow');
+
+        // Charge Button
+        const btn = document.getElementById('btn-toggle-charge');
+        btn.disabled = true;
+        btn.classList.remove('is-active');
+        btn.innerHTML = "SELECT SOURCE TO START";
+
+        // Battery Block
+        const block = document.getElementById('antora-block');
+        block.classList.remove('charging', 'penalty');
+        document.getElementById('penalty-msg').style.display = 'none';
+
+        // Facility
+        document.getElementById('fac-status').innerHTML = "OPERATIONAL";
+        document.getElementById('fac-status').className = "status-ok";
+
+        updateUI();
+    }
+
+    // Init
+    openModal('instructions-modal');
+
+</script>
+</body>
+</html>
