@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Antora: Thermal Grid Operator v6 (Balanced)</title>
+    <title>Antora: Thermal Grid Operator v7</title>
     <style>
         :root {
             --bg-color: #121212;
@@ -226,13 +225,14 @@
     <div class="modal-content">
         <h2>Mission Brief</h2>
         <p><strong>Goal:</strong> Maximise profit over 60 seconds.</p>
-        <p><strong>The Challenge:</strong> You are the operator. The facility burns heat constantly. If the battery dies, you pay huge fines.</p>
+        
         <ul>
-            <li><strong>Break-Even Price:</strong> $270. (Buy below this!)</li>
-            <li><strong>Connection Fees:</strong> Solar and Wind cost money to unlock. Is the savings worth the fee?</li>
-            <li><strong>Grid:</strong> Free to connect. Safe, but low profit margins.</li>
-            <li><strong>Solar:</strong> Expensive to connect ($400). Very cheap power, but only works during the day.</li>
-            <li><strong>Wind:</strong> Medium fee ($150). Wild price swings.</li>
+            <li><strong>1. Choose Wisely:</strong> You can only connect to <strong>ONE</strong> source per game. You cannot switch.</li>
+            <li><strong>2. Auto-Revenue:</strong> The factory pays you <strong>$90 every second</strong> automatically. You just need to keep the heat flowing.</li>
+            <li><strong>3. The Math:</strong> You charge 3x faster than you drain.
+                <br><span style="color:#aaa; font-size:0.9em;">This means you only need to charge ~30% of the time. If the price is under <strong>$270</strong>, you are making a profit!</span>
+            </li>
+            <li><strong>4. Solar Strategy:</strong> Solar prices can go <strong>negative</strong> (they pay you!) but the sun sets frequently. Use the negative price periods to fill your battery before night falls.</li>
         </ul>
         <button class="action-btn" onclick="closeModal('instructions-modal')">Start Mission</button>
     </div>
@@ -373,13 +373,13 @@
         gameDuration: 60, 
         
         batteryMax: 100,
-        startBattery: 25, // HARDER: Starts low, panic immediately
+        startBattery: 25, 
         
         dischargeRate: 5, 
         dischargeRevenue: 90, 
         
         chargeRate: 15, 
-        penaltyCost: 800, // HARDER: Huge penalty
+        penaltyCost: 800, 
 
         fees: {
             grid: 0,
@@ -405,7 +405,8 @@
         isCharging: false,
         
         prices: { grid: 260, solar: 0, wind: 270 },
-        tickCount: 0
+        tickCount: 0,
+        solarOffset: 0 // To make sure day starts when we connect
     };
 
     let timerInterval = null;
@@ -439,6 +440,7 @@
         state.connectedSource = sourceId;
         state.active = true;
         
+        // Setup visuals
         document.getElementById(`line-${sourceId}`).classList.add('active');
         document.getElementById('con-btn-grid').disabled = true;
         document.getElementById('con-btn-solar').disabled = true;
@@ -449,6 +451,11 @@
         btn.innerHTML = "TOGGLE CHARGING<br><small>OFF</small>";
 
         log(`Connected to ${sourceId.toUpperCase()}. Fee: $${fee}.`, "log-neutral");
+        
+        // Reset tick count relative to solar so it starts at Noon (Day)
+        // A sine wave starts at 0. We want it to be "Day". 
+        // Our cycle below is sin(tick/3.5). 
+        state.tickCount = 0; 
         
         updateMarketPrices(); 
         timerInterval = setInterval(gameLoop, CONFIG.tickRate);
@@ -530,8 +537,16 @@
             } else {
                 const cost = currentPrice; 
                 state.money -= cost;
+                
+                // Track cost (add to totalCost only if it's positive expense)
+                // If negative (we are paid), we don't add to "cost" for the report, or we can subtract.
                 state.totalCost += cost;
+                
                 state.battery = Math.min(CONFIG.batteryMax, state.battery + CONFIG.chargeRate);
+                
+                if(cost < 0) {
+                     // log("Negative Pricing! Earning money to charge.", "log-good");
+                }
             }
         }
 
@@ -541,22 +556,25 @@
     function updateMarketPrices() {
         // BREAK EVEN IS $270.
         
-        // SOLAR: Cheap but expensive entry fee.
-        // Day Price: 160-220. (Profit ~50-100/tick).
-        // Avg Effective: ~190.
-        const timeOfDay = Math.sin(state.tickCount / 8); 
-        if (timeOfDay > 0.5) { 
+        // SOLAR: 
+        // Cycle: Faster. Period = 22 ticks. Night = 11 ticks. 
+        // Battery lasts 20 ticks (100 / 5). So night is shorter than full battery.
+        // Logic: Sin wave.
+        const timeOfDay = Math.sin(state.tickCount / 3.5); 
+        
+        // If timeOfDay is > 0.8, it's Night (Brief night).
+        if (timeOfDay > 0.8) { 
             state.prices.solar = 999; 
         } else {
-            state.prices.solar = Math.floor(Math.random() * 60) + 160; 
+            // Day Price: Range -30 to 120.
+            // Avg ~45.
+            state.prices.solar = Math.floor(Math.random() * 150) - 30; 
         }
 
-        // WIND: Volatile. Avg ~270 (Break even).
-        // Range: 50 - 500.
+        // WIND: Volatile. Avg ~270.
         state.prices.wind = Math.floor(Math.random() * 450) + 50;
 
-        // GRID: Consistent but tight margins.
-        // Range: 240 - 280. Avg ~260. (Profit ~10/tick).
+        // GRID: Consistent. Avg ~260.
         state.prices.grid = 240 + Math.floor(Math.random() * 40);
     }
 
@@ -572,8 +590,17 @@
         const breakEven = 270;
         document.getElementById('p-grid').style.color = state.prices.grid < breakEven ? '#00e676' : '#ff1744';
         document.getElementById('p-wind').style.color = state.prices.wind < breakEven ? '#00e676' : '#ff1744';
-        document.getElementById('p-solar').style.color = state.prices.solar < breakEven ? '#00e676' : '#ff1744';
-        if(state.prices.solar === 999) document.getElementById('p-solar').style.color = '#555';
+        
+        // Solar special coloring for negative
+        if (state.prices.solar === 999) {
+            document.getElementById('p-solar').style.color = '#555';
+        } else if (state.prices.solar < 0) {
+            document.getElementById('p-solar').style.color = '#00e676'; // Bright green for free money
+            document.getElementById('p-solar').style.textShadow = '0 0 10px #00e676';
+        } else {
+            document.getElementById('p-solar').style.color = state.prices.solar < breakEven ? '#00e676' : '#ff1744';
+            document.getElementById('p-solar').style.textShadow = 'none';
+        }
 
         document.getElementById('batt-current').innerText = state.battery.toFixed(0);
         document.getElementById('score-money').innerText = Math.floor(state.money).toLocaleString();
